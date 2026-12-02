@@ -129,6 +129,11 @@ const uploaded = await readFile();
 saveManager.import(uploaded);
 ```
 
+Imports validate the save structure, timestamp, version field, and serialized
+Set/Map shapes before replacing storage. Invalid imports return `false` and
+preserve the previous save. Game-specific state validation and version migrations
+remain the caller's responsibility.
+
 ## Quick UI
 
 ```typescript

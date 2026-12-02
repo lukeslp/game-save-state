@@ -89,6 +89,39 @@ function isSerializedMap(value: unknown): value is SerializedMap {
 }
 
 /**
+ * Validate collection markers throughout imported state before storing it.
+ */
+function isValidSerializedState(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return true;
+  if (Array.isArray(value)) return value.every(isValidSerializedState);
+
+  const object = value as Record<string, unknown>;
+  if (object.__type === 'Set' && !Array.isArray(object.data)) return false;
+  if (object.__type === 'Map' && (
+    !Array.isArray(object.data) ||
+    !object.data.every(entry => Array.isArray(entry) && entry.length === 2)
+  )) return false;
+
+  return Object.values(object).every(isValidSerializedState);
+}
+
+/**
+ * Validate the save envelope; game-specific state remains the caller's schema.
+ */
+function isValidSaveData(value: unknown): value is SaveData {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const data = value as Record<string, unknown>;
+  if (!Object.prototype.hasOwnProperty.call(data, 'state')) return false;
+  if (typeof data.meta !== 'object' || data.meta === null || Array.isArray(data.meta)) return false;
+  const meta = data.meta as Record<string, unknown>;
+
+  return typeof meta.savedAt === 'string' &&
+    !Number.isNaN(Date.parse(meta.savedAt)) &&
+    typeof meta.version === 'string' &&
+    isValidSerializedState(data.state);
+}
+
+/**
  * Game Save State Manager
  *
  * Handles saving and loading game state to localStorage with:
@@ -224,12 +257,12 @@ export class SaveStateManager<T = unknown> {
    * Import save from JSON string
    *
    * @param json - JSON string from export()
-   * @returns true if import succeeded
+   * @returns true if import succeeded; invalid saves leave storage unchanged
    */
   import(json: string): boolean {
     try {
-      // Validate it's valid JSON
-      JSON.parse(json);
+      const saveData: unknown = JSON.parse(json);
+      if (!isValidSaveData(saveData)) throw new Error('Invalid save data');
       localStorage.setItem(this.storageKey, json);
       this.toast('Save imported!', 'success');
       return true;
