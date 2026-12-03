@@ -120,9 +120,9 @@ console.log(meta?.checkpoint); // 'boss-battle'
 ## Export/Import
 
 ```typescript
-// Backup
+// Backup (export() returns null when there is no save)
 const json = saveManager.export();
-downloadFile('save.json', json);
+if (json) downloadFile('save.json', json);
 
 // Restore
 const uploaded = await readFile();
@@ -139,7 +139,8 @@ remain the caller's responsibility.
 ```typescript
 import { SaveStateManager, createSaveUI } from 'game-save-state';
 
-const saveManager = new SaveStateManager('my-game');
+// GameState is your own state type, as in "TypeScript Generics" above.
+const saveManager = new SaveStateManager<GameState>('my-game');
 
 createSaveUI(
   saveManager,

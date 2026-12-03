@@ -105,6 +105,25 @@ function isValidSerializedState(value: unknown): boolean {
   return Object.values(object).every(isValidSerializedState);
 }
 
+const ISO_TIMESTAMP =
+  /^(\d{4}|[+-]\d{6})-(\d{2})-(\d{2})T([01]\d|2[0-3]):([0-5]\d):([0-5]\d)(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
+
+/**
+ * True for an ISO 8601 date-time on a real calendar day. Date.parse alone
+ * accepts free-form text such as "January 20, 2026" and rolls impossible days
+ * like February 30 over into the next month.
+ */
+function isIsoTimestamp(value: string): boolean {
+  const match = ISO_TIMESTAMP.exec(value);
+  if (!match) return false;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  return date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day;
+}
+
 /**
  * Validate the save envelope; game-specific state remains the caller's schema.
  */
@@ -116,7 +135,7 @@ function isValidSaveData(value: unknown): value is SaveData {
   const meta = data.meta as Record<string, unknown>;
 
   return typeof meta.savedAt === 'string' &&
-    !Number.isNaN(Date.parse(meta.savedAt)) &&
+    isIsoTimestamp(meta.savedAt) &&
     typeof meta.version === 'string' &&
     isValidSerializedState(data.state);
 }
@@ -131,7 +150,12 @@ function isValidSaveData(value: unknown): value is SaveData {
  *
  * @example
  * ```ts
- * const saveManager = new SaveStateManager('my-game');
+ * interface GameState {
+ *   level: number;
+ *   inventory: Set<string>;
+ *   stats: Map<string, number>;
+ * }
+ * const saveManager = new SaveStateManager<GameState>('my-game');
  *
  * // Save game state
  * saveManager.save({
@@ -314,6 +338,16 @@ export class SaveStateManager<T = unknown> {
   private toast(message: string, type: ToastType): void {
     if (!this.options.showToasts) return;
     if (typeof document === 'undefined') return;
+    // A notification is best-effort: a missing document.body (a script that
+    // runs before the page body exists) must not change a save or import result.
+    try {
+      this.renderToast(message, type);
+    } catch (e) {
+      console.warn('Could not show notification:', e);
+    }
+  }
+
+  private renderToast(message: string, type: ToastType): void {
 
     const colors: Record<ToastType, string> = {
       success: '#28a745',
