@@ -333,6 +333,16 @@ export class SaveStateManager<T = unknown> {
   private toast(message: string, type: ToastType): void {
     if (!this.options.showToasts) return;
     if (typeof document === 'undefined') return;
+    // A notification is best-effort: a missing document.body (a script that
+    // runs before the page body exists) must not change a save or import result.
+    try {
+      this.renderToast(message, type);
+    } catch (e) {
+      console.warn('Could not show notification:', e);
+    }
+  }
+
+  private renderToast(message: string, type: ToastType): void {
 
     const colors: Record<ToastType, string> = {
       success: '#28a745',
