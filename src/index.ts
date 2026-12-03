@@ -150,7 +150,12 @@ function isValidSaveData(value: unknown): value is SaveData {
  *
  * @example
  * ```ts
- * const saveManager = new SaveStateManager('my-game');
+ * interface GameState {
+ *   level: number;
+ *   inventory: Set<string>;
+ *   stats: Map<string, number>;
+ * }
+ * const saveManager = new SaveStateManager<GameState>('my-game');
  *
  * // Save game state
  * saveManager.save({
