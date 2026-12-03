@@ -23,7 +23,9 @@ const invalid = [
   ['missing savedAt', withMeta({ version: '1.0' })],
   ['non-string savedAt', withDate(123)],
   ['unparseable savedAt', withDate('invalid')],
+  ['parseable non-ISO savedAt', withDate('January 20, 2026')],
   ['out-of-range savedAt', withDate('2026-13-45')],
+  ['impossible ISO calendar date', withDate('2026-02-30T12:00:00.000Z')],
   ['missing version', withMeta({ savedAt: meta.savedAt })],
   ['non-string version', withMeta({ ...meta, version: 1 })],
   ['Set missing data', withState({ nested: [{ __type: 'Set' }] })],
@@ -89,3 +91,42 @@ test('a valid import returns true and replaces the existing save', t => {
   assert.equal(manager.import(withState(state)), true);
   assert.deepEqual(manager.load(), { state, meta });
 });
+
+for (const savedAt of [
+  '2026-01-20T12:00:00.000Z',
+  '2026-01-20T12:00:00Z',
+  '2026-01-20T12:00:00.5+02:00',
+  '2028-02-29T23:59:59.999-08:00',
+  '2026-12-31T00:00:00.000000Z',
+  // Date.prototype.toISOString writes years outside 0000-9999 with a sign and six digits.
+  '+010000-01-01T00:00:00.000Z',
+  '-000001-12-31T23:59:59.999Z',
+]) {
+  test(`a valid import accepts the ISO timestamp ${savedAt}`, t => {
+    mockGlobal(t, 'localStorage', createStorage());
+    const manager = new SaveStateManager('timestamps', { showToasts: false });
+    assert.equal(manager.import(withDate(savedAt)), true);
+    assert.equal(manager.getMeta().savedAt, savedAt);
+  });
+}
+
+for (const [reason, savedAt] of [
+  ['a leap day in a non-leap year', '2026-02-29T00:00:00.000Z'],
+  ['day 31 of a 30-day month', '2026-04-31T00:00:00.000Z'],
+  ['hour 24', '2026-01-20T24:00:00.000Z'],
+  ['minute 60', '2026-01-20T12:60:00.000Z'],
+  ['a missing time zone', '2026-01-20T12:00:00.000'],
+  ['a date without a time', '2026-01-20'],
+  ['a numeric timestamp string', '1768910400000'],
+]) {
+  test(`import rejects ${reason} as savedAt and preserves the previous save`, t => {
+    const storage = createStorage();
+    mockGlobal(t, 'localStorage', storage);
+    silenceConsoleErrors(t);
+    const manager = new SaveStateManager('timestamps', { showToasts: false });
+    assert.equal(manager.save({ level: 1 }), true);
+    const previous = storage.getItem('game_save_timestamps');
+    assert.equal(manager.import(withDate(savedAt)), false);
+    assert.equal(storage.getItem('game_save_timestamps'), previous);
+  });
+}
